@@ -156,9 +156,14 @@ class ClaudeAdapter(LLMAdapter):
 class OllamaAdapter(LLMAdapter):
     """Ollama local LLM adapter."""
     
-    def __init__(self, base_url: Optional[str] = None, model: str = "llama2"):
+    def __init__(self, base_url: Optional[str] = None, model: str = None):
         self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-        self.model = model or os.getenv("OLLAMA_MODEL", "llama2")
+        # Prefer LETTER_MODEL for cover letters, fallback to OLLAMA_MODEL
+        self.model = (
+            model or 
+            os.getenv("LETTER_MODEL") or 
+            os.getenv("OLLAMA_MODEL", "llama2")
+        )
     
     def generate(self, prompt: str) -> str:
         """Generate text using Ollama API."""
@@ -166,25 +171,14 @@ class OllamaAdapter(LLMAdapter):
             raise LLMError("Ollama not available")
         
         try:
-            import requests
+            from .llm.ollama_adapter import ollama_generate
             
-            response = requests.post(
-                f"{self.base_url}/api/generate",
-                json={
-                    "model": self.model,
-                    "prompt": prompt,
-                    "stream": False
-                },
-                timeout=60
+            return ollama_generate(
+                prompt=prompt,
+                model=self.model,
+                temperature=0.4
             )
-            response.raise_for_status()
             
-            data = response.json()
-            return data.get("response", "").strip()
-            
-        except requests.exceptions.RequestException as e:
-            logger.error(f"Ollama request failed: {e}")
-            raise LLMError(f"Ollama request failed: {e}")
         except Exception as e:
             logger.error(f"Ollama generation failed: {e}")
             raise LLMError(f"Ollama generation failed: {e}")
@@ -192,9 +186,8 @@ class OllamaAdapter(LLMAdapter):
     def is_available(self) -> bool:
         """Check if Ollama is available."""
         try:
-            import requests
-            response = requests.get(f"{self.base_url}/api/tags", timeout=5)
-            return response.status_code == 200
+            from .llm.ollama_adapter import check_ollama_health
+            return check_ollama_health()
         except Exception:
             return False
 

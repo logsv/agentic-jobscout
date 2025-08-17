@@ -2,7 +2,8 @@
 
 import hashlib
 import logging
-from typing import List, Tuple
+import os
+from typing import List, Tuple, Union
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -13,32 +14,107 @@ from .models import Job
 logger = logging.getLogger(__name__)
 
 
+class OllamaEmbeddingAdapter:
+    """Adapter for using Ollama for embeddings."""
+    
+    def __init__(self, base_url: str = None, model: str = "all-minilm"):
+        self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        self.model = model or os.getenv("OLLAMA_EMBEDDING_MODEL", "all-minilm")
+    
+    def encode(self, texts: Union[str, List[str]]) -> np.ndarray:
+        """Generate embeddings using Ollama."""
+        try:
+            import requests
+            
+            # Convert single string to list
+            if isinstance(texts, str):
+                texts = [texts]
+                single_text = True
+            else:
+                single_text = False
+            
+            embeddings = []
+            for text in texts:
+                response = requests.post(
+                    f"{self.base_url}/api/embeddings",
+                    json={
+                        "model": self.model,
+                        "prompt": text
+                    },
+                    timeout=30
+                )
+                response.raise_for_status()
+                data = response.json()
+                embeddings.append(data["embedding"])
+            
+            result = np.array(embeddings)
+            
+            # Return single embedding if input was single string
+            if single_text:
+                return result[0]
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Ollama embedding failed: {e}")
+            raise
+    
+    def is_available(self) -> bool:
+        """Check if Ollama is available."""
+        try:
+            import requests
+            response = requests.get(f"{self.base_url}/api/tags", timeout=5)
+            return response.status_code == 200
+        except Exception:
+            return False
+
+
 class _SentenceTransformerSingleton:
-    """Singleton for SentenceTransformer model."""
+    """Singleton for SentenceTransformer model with Ollama support."""
     
     _instance = None
     _model = None
+    _use_ollama = None
     
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
     
-    def get_model(self) -> SentenceTransformer:
-        """Get or create SentenceTransformer model."""
+    def get_model(self) -> Union[SentenceTransformer, OllamaEmbeddingAdapter]:
+        """Get or create embedding model."""
         if self._model is None:
-            try:
-                logger.info("Loading SentenceTransformer model: all-MiniLM-L6-v2")
-                self._model = SentenceTransformer('all-MiniLM-L6-v2')
-                logger.info("SentenceTransformer model loaded successfully")
-            except Exception as e:
-                logger.error(f"Failed to load SentenceTransformer model: {e}")
-                raise
+            self._use_ollama = os.getenv("USE_OLLAMA_EMBEDDINGS", "false").lower() == "true"
+            
+            if self._use_ollama:
+                try:
+                    logger.info("Initializing Ollama embedding adapter with all-MiniLM-L6-v2")
+                    ollama_adapter = OllamaEmbeddingAdapter()
+                    if ollama_adapter.is_available():
+                        self._model = ollama_adapter
+                        logger.info("Ollama embedding adapter initialized successfully")
+                    else:
+                        logger.warning("Ollama not available, falling back to SentenceTransformer")
+                        self._use_ollama = False
+                except Exception as e:
+                    logger.error(f"Failed to initialize Ollama adapter: {e}")
+                    logger.info("Falling back to SentenceTransformer")
+                    self._use_ollama = False
+            
+            if not self._use_ollama:
+                try:
+                    logger.info("Loading SentenceTransformer model: all-MiniLM-L6-v2")
+                    self._model = SentenceTransformer('all-MiniLM-L6-v2')
+                    logger.info("SentenceTransformer model loaded successfully")
+                except Exception as e:
+                    logger.error(f"Failed to load SentenceTransformer model: {e}")
+                    raise
+        
         return self._model
 
 
-def get_sentence_transformer() -> SentenceTransformer:
-    """Get singleton SentenceTransformer instance."""
+def get_sentence_transformer() -> Union[SentenceTransformer, OllamaEmbeddingAdapter]:
+    """Get singleton embedding model instance."""
     return _SentenceTransformerSingleton().get_model()
 
 

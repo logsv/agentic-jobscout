@@ -16,6 +16,9 @@ from .db import init
 from .graph import get_job_search_summary, run_job_search
 from .llm_adapters import get_llm_adapter
 from .models import Job
+from .resume_ocr import extract_resume_text, test_ocr_dependencies
+from .resume_parser import resume_to_json, skills_from_json, bullets_from_json
+from .cache import load_resume_cache, save_resume_cache, is_cache_valid
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,97 @@ def load_text_file(file_path: str) -> str:
     except Exception as e:
         logger.error(f"Failed to read file {file_path}: {e}")
         sys.exit(1)
+
+
+def load_or_parse_resume(resume_path: str, bullets_path: Optional[str] = None, force_parse: bool = False) -> tuple[str, dict, list[str], list[str]]:
+    """Load and parse resume with OCR and LLM parsing.
+    
+    Args:
+        resume_path: Path to resume file (PDF, image, or text)
+        bullets_path: Optional path to separate bullets file
+        force_parse: Force re-parsing even if cache exists
+        
+    Returns:
+        Tuple of (resume_text, resume_json, resume_bullets, skills)
+    """
+    logger.info(f"Processing resume: {resume_path}")
+    
+    # Check cache first (unless force_parse is True)
+    if not force_parse and is_cache_valid(resume_path):
+        cache_data = load_resume_cache(resume_path)
+        if cache_data:
+            resume_json, cached_bullets = cache_data
+            
+            # Still need to extract text for backward compatibility
+            try:
+                resume_text = extract_resume_text(resume_path)
+            except Exception as e:
+                logger.warning(f"Failed to extract text from cached resume: {e}")
+                resume_text = ""
+            
+            # Override with manual bullets if provided
+            if bullets_path and os.path.exists(bullets_path):
+                bullets_text = load_text_file(bullets_path)
+                manual_bullets = [line.strip() for line in bullets_text.split('\n') if line.strip()]
+                if manual_bullets:
+                    cached_bullets = manual_bullets
+                    logger.info(f"Using {len(manual_bullets)} bullets from {bullets_path}")
+            
+            skills = skills_from_json(resume_json)
+            logger.info(f"Loaded from cache: {resume_json.get('name', 'Unknown')} - {len(skills)} skills, {len(cached_bullets)} bullets")
+            
+            return resume_text, resume_json, cached_bullets, skills
+    
+    # Cache miss or force_parse - do full processing
+    logger.info("Cache miss or forced parsing - processing resume from scratch")
+    
+    # Extract text from resume (handles PDF, images, text files)
+    try:
+        resume_text = extract_resume_text(resume_path)
+        logger.info(f"Extracted {len(resume_text)} characters from resume")
+    except Exception as e:
+        logger.error(f"Failed to extract text from resume: {e}")
+        # Fallback to simple text loading for .txt files
+        if resume_path.lower().endswith('.txt'):
+            resume_text = load_text_file(resume_path)
+        else:
+            raise
+    
+    # Parse resume to structured JSON using LLM
+    try:
+        resume_json = resume_to_json(resume_text)
+        logger.info(f"Parsed resume for: {resume_json.get('name', 'Unknown')}")
+    except Exception as e:
+        logger.warning(f"Failed to parse resume with LLM: {e}")
+        # Create minimal JSON structure
+        resume_json = {
+            "name": "Unknown",
+            "skills": {"primary": [], "secondary": [], "tools": []},
+            "experience": [],
+            "achievements": []
+        }
+    
+    # Extract skills and bullets from parsed JSON
+    skills = skills_from_json(resume_json)
+    resume_bullets = bullets_from_json(resume_json)
+    
+    # Override bullets if separate file provided
+    if bullets_path and os.path.exists(bullets_path):
+        bullets_text = load_text_file(bullets_path)
+        manual_bullets = [line.strip() for line in bullets_text.split('\n') if line.strip()]
+        if manual_bullets:
+            resume_bullets = manual_bullets
+            logger.info(f"Using {len(manual_bullets)} bullets from {bullets_path}")
+    
+    # Save to cache for future use
+    try:
+        save_resume_cache(resume_path, resume_json, resume_bullets)
+    except Exception as e:
+        logger.warning(f"Failed to save resume cache: {e}")
+    
+    logger.info(f"Extracted {len(skills)} skills and {len(resume_bullets)} bullet points")
+    
+    return resume_text, resume_json, resume_bullets, skills
 
 
 def parse_csv_list(csv_string: Optional[str]) -> List[str]:
@@ -192,7 +286,13 @@ Examples:
     parser.add_argument(
         '--resume-path',
         type=str,
-        help='Path to resume text file'
+        help='Path to resume file (PDF, image, or text)'
+    )
+    
+    parser.add_argument(
+        '--force-parse',
+        action='store_true',
+        help='Force re-parsing of resume even if cache exists'
     )
     
     parser.add_argument(
@@ -259,7 +359,7 @@ Examples:
     )
     
     parser.add_argument(
-        '--quiet', '-q',
+        '--quiet',
         action='store_true',
         help='Suppress most output except results'
     )
@@ -289,25 +389,42 @@ Examples:
         greenhouse_boards = parse_csv_list(args.greenhouse_boards)
         ashby_boards = parse_csv_list(args.ashby_boards)
         
-        # Load resume and bullets if provided
+        # Load and parse resume if provided
         resume_text = None
+        resume_json = {}
         resume_bullets = []
+        parsed_skills = []
         
         if args.resume_path:
             if not os.path.exists(args.resume_path):
                 logger.error(f"Resume file not found: {args.resume_path}")
                 sys.exit(1)
-            resume_text = load_text_file(args.resume_path)
-            logger.info(f"Loaded resume from {args.resume_path}")
+            
+            try:
+                resume_text, resume_json, resume_bullets, parsed_skills = load_or_parse_resume(
+                    args.resume_path, args.bullets_path, args.force_parse
+                )
+                logger.info(f"Successfully processed resume for {resume_json.get('name', 'Unknown')}")
+            except Exception as e:
+                logger.error(f"Failed to process resume: {e}")
+                # Fallback to simple text loading
+                resume_text = load_text_file(args.resume_path)
+                logger.info(f"Loaded resume as plain text from {args.resume_path}")
+                
+                # Load bullets file if provided
+                if args.bullets_path and os.path.exists(args.bullets_path):
+                    bullets_text = load_text_file(args.bullets_path)
+                    resume_bullets = [line.strip() for line in bullets_text.split('\n') if line.strip()]
+                    logger.info(f"Loaded {len(resume_bullets)} bullet points from {args.bullets_path}")
         
-        if args.bullets_path:
-            if not os.path.exists(args.bullets_path):
-                logger.error(f"Bullets file not found: {args.bullets_path}")
-                sys.exit(1)
-            bullets_text = load_text_file(args.bullets_path)
-            # Split by lines and clean up
-            resume_bullets = [line.strip() for line in bullets_text.split('\n') if line.strip()]
-            logger.info(f"Loaded {len(resume_bullets)} bullet points from {args.bullets_path}")
+        # Merge manually specified skills with parsed skills
+        if parsed_skills:
+            combined_skills = list(skills)  # Start with manually specified skills
+            for skill in parsed_skills:
+                if skill not in combined_skills:
+                    combined_skills.append(skill)
+            skills = combined_skills
+            logger.info(f"Combined skills: {len(skills)} total ({len(parsed_skills)} from resume)")
         
         # Get LLM adapter if generating cover letters
         llm = None
