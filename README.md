@@ -1,39 +1,44 @@
 # JobScout: AI-Powered Job Search Agent
 
-JobScout is an autonomous agent that automates the process of searching for and applying to jobs. It leverages large language models (LLMs) to score job postings based on your resume, generate tailored cover letters, and track your applications.
+JobScout is an autonomous agent that automates the process of searching for and applying to jobs. It leverages local and cloud-based large language models (LLMs) to score job postings based on your resume, generate tailored cover letters, and track your applications.
 
 ## Features
 
 - **Multi-Source Job Scraping:** Fetches job postings from popular platforms like Greenhouse, Lever, Ashby, RemoteOK, and Remotive.
 - **AI-Powered Job Scoring:** Uses sentence transformers to score jobs based on their relevance to your resume and skills, ensuring you focus on the best opportunities.
-- **Automated Cover Letter Generation:** Generates personalized cover letters for your top job matches using an LLM.
+- **Local LLM Support:** Run everything locally with Ollama for privacy and cost-effectiveness.
+- **Resume OCR & Parsing:** Extract and parse resumes from PDFs, images, and text files using OCR and LLM-based structured extraction.
+- **Intelligent Caching:** Smart caching system to avoid expensive re-processing of resumes and other data.
+- **Automated Cover Letter Generation:** Generates personalized cover letters for your top job matches using local or cloud LLMs.
 - **Application Tracking:** Keeps track of your job applications in a local database.
 - **Notion Integration:** Syncs your shortlisted jobs and applications to a Notion database for easy management.
 - **Gmail Integration:** Watches your Gmail inbox for application confirmation emails and automatically updates the application status.
-- **Highly Customizable:** Configure job sources, search queries, skills, and more to tailor the search to your needs.
+- **Flexible Configuration:** Easy model switching and configuration management without code changes.
 - **Command-Line Interface:** Easy-to-use CLI for running job searches and managing your applications.
 
 ## How It Works
 
 JobScout follows a simple yet powerful workflow:
 
-1.  **Scrape:** It starts by scraping job postings from the sources you configure (e.g., Greenhouse, Lever).
-2.  **Filter & Score:** The scraped jobs are then filtered based on your criteria and scored against your resume and skills using a sentence transformer model.
-3.  **Shortlist:** The top-scoring jobs are shortlisted for further action.
-4.  **Generate Cover Letters:** For the shortlisted jobs, it generates personalized cover letters using an LLM.
-5.  **Sync & Track:** The shortlisted jobs and generated cover letters are saved to a local database and can be synced to a Notion database.
-6.  **Watch for Confirmations:** The Gmail watcher monitors your inbox for application confirmation emails and updates the status of your applications in the database.
+1.  **Parse Resume:** Extract and parse your resume using OCR (if needed) and local LLM for structured data extraction.
+2.  **Scrape:** Scrape job postings from the sources you configure (e.g., Greenhouse, Lever).
+3.  **Filter & Score:** Filter scraped jobs based on your criteria and score them against your resume and skills using sentence transformers.
+4.  **Shortlist:** The top-scoring jobs are shortlisted for further action.
+5.  **Generate Cover Letters:** For shortlisted jobs, generate personalized cover letters using local or cloud LLMs.
+6.  **Sync & Track:** Save shortlisted jobs and generated cover letters to a local database and optionally sync to Notion.
+7.  **Watch for Confirmations:** Monitor your Gmail inbox for application confirmation emails and update application status.
 
 ```mermaid
 graph TD
-    A[Start] --> B{Scrape Jobs};
-    B --> C{Filter & Score};
-    C --> D{Shortlist};
-    D --> E{Generate Cover Letters};
-    E --> F{Save to DB};
-    F --> G{Sync to Notion};
-    A --> H{Watch Gmail};
-    H --> F;
+    A[Start] --> B{Parse Resume};
+    B --> C{Scrape Jobs};
+    C --> D{Filter & Score};
+    D --> E{Shortlist};
+    E --> F{Generate Cover Letters};
+    F --> G{Save to DB};
+    G --> H{Sync to Notion};
+    A --> I{Watch Gmail};
+    I --> G;
 ```
 
 ## Installation
@@ -45,83 +50,228 @@ graph TD
     cd jobscout
     ```
 
-2.  **Create a virtual environment and install dependencies:**
+2.  **Install dependencies using uv:**
 
     ```bash
-    python3 -m venv venv
-    source venv/bin/activate
-    pip install -e .
+    uv sync --extra dev
     ```
 
 ## Configuration
 
 1.  **Create a `.env` file:**
 
-    Copy the `.env.example` file to `.env` and fill in the required values.
+    Copy the `.env.example` file to `.env` and configure your settings.
 
     ```bash
     cp .env.example .env
     ```
 
-2.  **Set up your environment variables:**
+2.  **Core Configuration Options:**
 
-    -   `DATABASE_URL`: The connection string for your database (e.g., `sqlite:///jobscout.db`).
-    -   `OPENAI_API_KEY`: Your OpenAI API key for generating cover letters.
-    -   `NOTION_TOKEN`: Your Notion API token for syncing to a Notion database.
-    -   `NOTION_DB_ID`: The ID of your Notion database.
-    -   `GOOGLE_CLIENT_SECRET_PATH`: The path to your Google client secret JSON file for the Gmail watcher.
-    -   `GOOGLE_TOKEN_PATH`: The path to store your Google OAuth token.
+    ### LLM Provider Settings
+    -   `LLM_PROVIDER`: Choose between `ollama`, `openai`, `claude`, or `stub` (default: `ollama`)
+    -   `OPENAI_API_KEY`: Your OpenAI API key (if using OpenAI)
+    -   `ANTHROPIC_API_KEY`: Your Anthropic API key (if using Claude)
+
+    ### Ollama Configuration (Recommended for Local Usage)
+    -   `OLLAMA_BASE_URL`: Ollama server URL (default: `http://localhost:11434`)
+    -   `LETTER_MODEL`: Model for cover letter generation (default: `llama3.1:8b-instruct-q4_K_M`)
+    -   `PARSER_MODEL`: Model for resume parsing (default: `qwen2.5:3b-instruct`)
+    -   `OLLAMA_EMBEDDING_MODEL`: Model for embeddings (default: `all-minilm`)
+    -   `USE_OLLAMA_EMBEDDINGS`: Set to `true` to use Ollama for embeddings
+
+    ### Database & Integrations
+    -   `DATABASE_URL`: Database connection string (default: `sqlite:///jobscout.db`)
+    -   `NOTION_TOKEN`: Your Notion API token for syncing
+    -   `NOTION_DB_ID`: The ID of your Notion database
+    -   `GOOGLE_CLIENT_SECRET_PATH`: Path to your Google OAuth credentials JSON file
+    -   `GOOGLE_TOKEN_PATH`: Path to store your Google OAuth token
+
+    ### Caching & Performance
+    -   `CACHE_DIR`: Directory for caching parsed resumes and other data (default: `.cache`)
+    -   `CACHE_ENABLED`: Enable/disable caching (default: `true`)
+    -   `CACHE_MAX_AGE_DAYS`: Maximum age for cached data (default: `30`)
+
+## Ollama Setup (Recommended for Privacy & Cost-Effectiveness)
+
+Ollama provides local LLM inference, offering privacy and no per-request costs. JobScout is optimized for Ollama usage.
+
+1.  **Install and start Ollama:**
+
+    ```bash
+    # Install Ollama (visit https://ollama.ai for platform-specific instructions)
+    curl -fsSL https://ollama.ai/install.sh | sh
+    
+    # Start Ollama service
+    ollama serve
+    ```
+
+2.  **Pull the required models:**
+
+    ```bash
+    # For cover letter generation (instruction-following)
+    ollama pull llama3.1:8b-instruct-q4_K_M
+    
+    # For resume parsing (structured output)
+    ollama pull qwen2.5:3b-instruct
+    
+    # For embeddings (optional, enables local embeddings)
+    ollama pull all-minilm
+    ```
+
+3.  **Configure your `.env` for Ollama:**
+
+    ```bash
+    LLM_PROVIDER=ollama
+    OLLAMA_BASE_URL=http://localhost:11434
+    LETTER_MODEL=llama3.1:8b-instruct-q4_K_M
+    PARSER_MODEL=qwen2.5:3b-instruct
+    
+    # Optional: Use Ollama for embeddings too
+    USE_OLLAMA_EMBEDDINGS=true
+    OLLAMA_EMBEDDING_MODEL=all-minilm
+    ```
+
+### Model Selection Tips
+
+- **High-performance setup**: Use `llama3.1:70b-instruct-q4_K_M` and `qwen2.5:14b-instruct` if you have sufficient VRAM
+- **Lightweight setup**: Use `llama3.2:3b-instruct-q4_K_M` and `qwen2.5:1.5b-instruct` for lower resource usage
+- **Easy model switching**: Change models anytime by updating environment variables - no code changes needed!
 
 ## Usage
 
-You can run JobScout from the command line.
+JobScout provides a powerful CLI for automated job searching with resume parsing and cover letter generation.
 
-**Basic Search:**
+### Quick Start
+
+**Basic job search:**
 
 ```bash
-python -m jobscout.run --query "python django" --skills "Python,Django,PostgreSQL"
+uv run python -m jobscout.run --query "python django" --skills "Python,Django,PostgreSQL"
 ```
 
-**Full Search with Cover Letter Generation:**
+**With resume parsing and cover letter generation:**
 
 ```bash
-python -m jobscout.run \
+uv run python -m jobscout.run \
   --query "senior python developer" \
   --skills "Python,Django,FastAPI,AWS" \
-  --lever-companies "techcorp,webcorp" \
-  --greenhouse-boards "datacorp,aicompany" \
-  --resume-path resume.txt \
-  --bullets-path achievements.txt \
+  --resume-path /path/to/resume.pdf \
   --generate-letters
 ```
+
+### Advanced Usage Examples
+
+**Full search with multiple job sources:**
+
+```bash
+uv run python -m jobscout.run \
+  --query "senior python developer" \
+  --lever-companies "techcorp,webcorp" \
+  --greenhouse-boards "datacorp,aicompany" \
+  --resume-path resume.pdf \
+  --generate-letters \
+  --force-parse
+```
+
+**Resume-only parsing and caching:**
+
+```bash
+# Parse and cache resume for future use
+uv run python -m jobscout.run --resume-path resume.pdf --force-parse
+
+# Use cached resume data (much faster)
+uv run python -m jobscout.run --query "python" --resume-path resume.pdf
+```
+
+**Switch models on the fly:**
+
+```bash
+# Use high-performance models
+LETTER_MODEL=llama3.1:70b-instruct-q4_K_M PARSER_MODEL=qwen2.5:14b-instruct \
+uv run python -m jobscout.run --query "python" --resume-path resume.pdf --generate-letters
+
+# Use lightweight models
+LETTER_MODEL=llama3.2:3b-instruct-q4_K_M PARSER_MODEL=qwen2.5:1.5b-instruct \
+uv run python -m jobscout.run --query "python" --resume-path resume.pdf --generate-letters
+```
+
+### Key CLI Options
+
+- `--resume-path`: Path to your resume (PDF, image, or text file)
+- `--force-parse`: Force re-parsing of resume (bypass cache)
+- `--generate-letters`: Generate cover letters for top job matches
+- `--query`: Job search keywords
+- `--skills`: Comma-separated list of your skills
+- `--lever-companies`: Specific Lever companies to search
+- `--greenhouse-boards`: Specific Greenhouse job boards to search
 
 For a full list of options, run:
 
 ```bash
-python -m jobscout.run --help
+uv run python -m jobscout.run --help
 ```
 
-## Modules
+## Key Features in Detail
 
--   `run.py`: The main entry point for the CLI.
--   `db.py`: Handles all database operations using SQLAlchemy.
--   `models.py`: Defines the Pydantic models for jobs, applications, and other data structures.
--   `scoring.py`: Contains the logic for scoring jobs using sentence transformers.
--   `filters.py`: Provides functions for filtering jobs based on various criteria.
--   `letters.py`: Handles the generation of cover letters using an LLM.
--   `graph.py`: Defines the main job search workflow as a graph of operations.
--   `sources/`: Contains the modules for scraping jobs from different sources (e.g., `greenhouse.py`, `lever.py`).
--   `integrations/`: Contains the modules for integrating with external services (e.g., `notion_sync.py`, `gmail_watcher.py`).
+### Resume OCR & Parsing
+- **Multi-format support**: Handles PDF, images (PNG, JPG), and text files
+- **OCR pipeline**: Automatic text extraction with fallbacks (digital extraction → ocrmypdf → pytesseract)  
+- **LLM-based parsing**: Converts unstructured resume text to structured JSON using local models
+- **Smart caching**: Avoids expensive re-processing with file-based caching and hash validation
+
+### Local LLM Integration
+- **Ollama-first design**: Optimized for local inference with privacy and cost benefits
+- **Model specialization**: Different models for different tasks (instruction-following vs structured output)
+- **Flexible fallbacks**: Graceful degradation from Ollama → cloud LLMs → template fallbacks
+- **Easy model switching**: Change models via environment variables without code changes
+
+### Intelligent Workflow
+- **Resume-aware scoring**: Job matching based on parsed resume data and skills
+- **Personalized cover letters**: Generated using actual resume achievements and job requirements
+- **Application tracking**: Complete pipeline from job discovery to application confirmation
+- **Multi-source aggregation**: Unified interface for multiple job board APIs
+
+## Architecture
+
+### Core Modules
+
+-   `run.py`: CLI entry point and workflow orchestration
+-   `config.py`: Configuration management with dataclass-based settings
+-   `resume_ocr.py`: Multi-format text extraction and OCR processing
+-   `resume_parser.py`: LLM-based resume parsing to structured JSON
+-   `cache.py`: File-based caching system for parsed data
+-   `llm/ollama_adapter.py`: Direct Ollama API integration for local inference
+-   `letters.py`: Cover letter generation with multiple LLM backends
+-   `scoring.py`: Job relevance scoring using sentence transformers
+-   `db.py`: Database operations using SQLAlchemy
+-   `models.py`: Pydantic data models for jobs, applications, and resume data
+
+### Integration Modules
+-   `sources/`: Job board scrapers (Greenhouse, Lever, Ashby, etc.)
+-   `integrations/`: External service connectors (Notion, Gmail)
 
 ## Dependencies
 
--   [Pydantic](https://pydantic-docs.helpmanual.io/): For data validation and settings management.
--   [SQLAlchemy](https://www.sqlalchemy.org/): For database operations.
--   [Sentence-Transformers](https://www.sbert.net/): For scoring jobs.
--   [LangChain](https://python.langchain.com/): For interacting with LLMs.
--   [Notion API](https://developers.notion.com/): For syncing with Notion.
--   [Gmail API](https://developers.google.com/gmail/api): For watching for application confirmations.
--   [Requests](https://requests.readthedocs.io/en/latest/): For making HTTP requests.
+### Core Dependencies
+-   [Pydantic](https://pydantic-docs.helpmanual.io/): Data validation and settings management
+-   [SQLAlchemy](https://www.sqlalchemy.org/): Database operations and ORM
+-   [Sentence-Transformers](https://www.sbert.net/): Job scoring and similarity matching
+-   [Requests](https://requests.readthedocs.io/en/latest/): HTTP requests for job board APIs
+
+### Resume Processing
+-   [pdfplumber](https://github.com/jsvine/pdfplumber): PDF text extraction
+-   [pytesseract](https://pypi.org/project/pytesseract/): OCR for image-based text extraction
+-   [Pillow (PIL)](https://pillow.readthedocs.io/): Image processing and manipulation
+-   [ocrmypdf](https://ocrmypdf.readthedocs.io/): PDF OCR processing
+
+### LLM Integration
+-   [LangChain](https://python.langchain.com/): LLM abstraction and cloud provider integration
+-   Native Ollama integration: Direct API calls for local inference
+
+### External Integrations
+-   [Notion API](https://developers.notion.com/): Job tracking and database syncing
+-   [Gmail API](https://developers.google.com/gmail/api): Application confirmation monitoring
 
 ## Contributing
 

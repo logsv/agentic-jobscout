@@ -2,16 +2,65 @@
 
 import logging
 import os
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 
 from .llm_adapters import LLMAdapter, LLMError, get_llm_adapter
+from .llm.ollama_adapter import ollama_chat, check_ollama_health, OllamaError
 from .models import Job
+from .config import get_config
 
 logger = logging.getLogger(__name__)
 
 
 class CoverLetterError(Exception):
     """Cover letter generation error."""
+
+
+# System prompt for Ollama chat-based cover letter generation
+LETTER_SYSTEM = (
+    "You are a precise, concise job application writer. Limit to 150 words. "
+    "Structure: short intro; 2–3 bullets with quantified impact; brief close. "
+    "Mirror JD terminology and technologies. Avoid clichés."
+)
+
+
+def cover_letter_messages(job: Job, skills: List[str], resume_bullets: List[str]) -> List[Dict[str, str]]:
+    """Compose messages for Ollama chat-based cover letter generation.
+    
+    Args:
+        job: Job object with details
+        skills: List of candidate's key skills
+        resume_bullets: List of resume bullet points/achievements
+        
+    Returns:
+        List of message dictionaries for chat API
+    """
+    # Format skills and highlights
+    skills_text = ", ".join(skills[:8]) if skills else "various technical skills"
+    highlights_text = "\n".join(f"- {b}" for b in resume_bullets[:4]) if resume_bullets else "- Strong technical background"
+    
+    # Extract key requirements from job tags and description
+    job_requirements = ", ".join((job.tags or [])[:10]) if job.tags else "technical skills"
+    
+    user_content = f"""Job:
+- Title: {job.title}
+- Company: {job.company}
+- Remote/Location: {job.location or "Not specified"}
+- Key requirements (from JD): {job_requirements}
+
+Candidate:
+- Skills: {skills_text}
+- Highlights:
+{highlights_text}
+
+Constraints:
+- Mention India/IST overlap if relevant.
+- 2–3 bullets; quantify impact; avoid fluff; <=150 words."""
+    
+    return [
+        {"role": "system", "content": LETTER_SYSTEM},
+        {"role": "user", "content": user_content.strip()}
+    ]
 
 
 def compose_prompt(job: Job, skills: List[str], resume_bullets: List[str]) -> str:
@@ -99,12 +148,40 @@ def generate_cover_letter(
         CoverLetterError: If generation fails and fallback disabled
     """
     
+    # Get configuration
+    config = get_config()
+    
     # Check if cover letter generation is disabled
-    if os.getenv("DISABLE_COVER_LETTERS", "false").lower() == "true":
-        logger.info("Cover letter generation disabled by environment variable")
+    if config.llm.disable_cover_letters:
+        logger.info("Cover letter generation disabled by configuration")
         return _get_fallback_letter(job, skills)
     
-    # Get LLM adapter if not provided
+    # Try Ollama chat API first if configured
+    if config.llm.provider == "ollama" and config.ollama.letter_model:
+        if not check_ollama_health():
+            logger.warning("Ollama not available, skipping direct Ollama call")
+        else:
+            try:
+                logger.info(f"Generating cover letter with Ollama: {config.ollama.letter_model}")
+                messages = cover_letter_messages(job, skills, resume_bullets)
+                
+                cover_letter = ollama_chat(
+                    messages=messages,
+                    model=config.ollama.letter_model,
+                    temperature=0.3  # Low temperature for consistent, professional output
+                )
+                
+                # Basic validation
+                if cover_letter and len(cover_letter.strip()) >= 50:
+                    logger.info("Cover letter generated successfully with Ollama")
+                    return cover_letter.strip()
+                else:
+                    logger.warning("Ollama generated insufficient content, falling back")
+                    
+            except OllamaError as e:
+                logger.warning(f"Ollama generation failed: {e}, falling back to LLM adapter")
+    
+    # Fallback to traditional LLM adapter
     if llm is None:
         try:
             llm = get_llm_adapter()
