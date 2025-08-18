@@ -4,6 +4,7 @@ from jobscout.llm.ollama_adapter import ollama_chat
 from jobscout.resume_ocr import extract_text_from_pdf, clean_text
 from jobscout.resume_parser import resume_to_json, bullets_from_json
 from jobscout.db import init as db_init
+from jobscout.run import create_database_engine
 from jobscout.graph import build_graph
 from jobscout.letters import generate_cover_letter
 from jobscout.integrations.gmail_watcher import create_gmail_watcher
@@ -39,7 +40,14 @@ def save_state(state: Dict[str, Any]) -> None:
 def ensure_resume(state: Dict[str, Any], resume_path: str | None) -> None:
     if state.get("resume_text"): return
     if not resume_path: return
-    txt = clean_text(extract_text_from_pdf(resume_path))
+    
+    # Handle both PDF and text files
+    if resume_path.endswith('.txt'):
+        with open(resume_path, 'r', encoding='utf-8') as f:
+            txt = clean_text(f.read())
+    else:
+        txt = clean_text(extract_text_from_pdf(resume_path))
+    
     js = resume_to_json(txt)
     state["resume_text"] = txt
     state["resume_json"] = js
@@ -212,7 +220,8 @@ def main():
     parser.add_argument("--prompt", dest="initial_prompt", default="", help="Initial instruction, e.g. 'Find EM roles in APAC'")
     args = parser.parse_args()
 
-    db_init()
+    engine = create_database_engine()
+    db_init(engine)
     state = load_state()
     ensure_resume(state, args.resume_path)
 
