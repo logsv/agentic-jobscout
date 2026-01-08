@@ -276,7 +276,7 @@ def _find_existing_job(client: NotionClient, job: Job) -> Optional[Dict]:
         filter_criteria = {
             "property": "URL",
             "url": {
-                "equals": job.url
+                "equals": str(job.url)
             }
         }
         
@@ -328,7 +328,7 @@ def _build_job_properties(job: Job, cover_letter: str) -> Dict:
             }
         },
         "URL": {
-            "url": job.url
+            "url": str(job.url)
         },
         "Location": {
             "rich_text": [
@@ -379,7 +379,7 @@ def _build_job_properties(job: Job, cover_letter: str) -> Dict:
     
     if job.apply_url:
         properties["Apply URL"] = {
-            "url": job.apply_url
+            "url": str(job.apply_url)
         }
     
     if job.posted_at:

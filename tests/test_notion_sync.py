@@ -402,7 +402,7 @@ class TestBuildJobProperties:
         assert properties["Job Title"]["title"][0]["text"]["content"] == "Developer"
         assert properties["Company"]["rich_text"][0]["text"]["content"] == "TestCo"
         assert properties["Status"]["select"]["name"] == "Shortlisted"
-        assert properties["URL"]["url"] == "https://example.com"
+        assert properties["URL"]["url"] == "https://example.com/"
         assert properties["Location"]["rich_text"][0]["text"]["content"] == "Remote"  # Default
         assert properties["Source"]["select"]["name"] == "Test"
         

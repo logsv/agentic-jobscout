@@ -369,27 +369,52 @@ class GmailWatcher:
             email = sender
         
         # Extract domain
-        domain_match = re.search(r'@([^.\s]+)\.', email)
+        domain_match = re.search(r'@([^.\s]+(?:\.[^.\s]+)*)', email)
         if domain_match:
-            domain = domain_match.group(1)
+            full_domain = domain_match.group(1).lower()
+            domain_parts = full_domain.split('.')
             
-            # Skip generic domains
+            # Skip generic domains and job board domains
             generic_domains = ['gmail', 'outlook', 'yahoo', 'hotmail', 'noreply', 'donotreply']
-            if domain.lower() not in generic_domains:
-                return domain.title()
+            job_board_indicators = ['greenhouse', 'lever', 'ashby', 'workable', 'jobvite', 'smartrecruiters', 'bamboohr', 'boards', 'jobs', 'careers', 'jobboard']
+            
+            is_job_board = any(ind in full_domain for ind in job_board_indicators)
+            is_generic = any(gen in full_domain for gen in generic_domains)
+            
+            if not is_generic and not is_job_board:
+                # Use the main domain part (e.g., techcorp from techcorp.com or recruiting.techcorp.com)
+                if len(domain_parts) >= 2:
+                    return domain_parts[-2].title()
+                return domain_parts[0].title()
         
         # Try to extract from sender name
         name_match = re.search(r'^([^<@]+)', sender.strip())
         if name_match:
             name = name_match.group(1).strip()
+            name_lower = name.lower()
+            
             # Look for company indicators
-            if any(word in name.lower() for word in ['team', 'talent', 'recruiting', 'careers']):
-                # Extract company name before these keywords
-                for keyword in ['team', 'talent', 'recruiting', 'careers']:
-                    if keyword in name.lower():
-                        company = name.lower().split(keyword)[0].strip()
-                        if company:
-                            return company.title()
+            keywords = ['team', 'talent', 'recruiting', 'careers', 'recruitment']
+            
+            # Find the earliest occurrence of any keyword
+            earliest_idx = len(name)
+            found_keyword = False
+            
+            for keyword in keywords:
+                idx = name_lower.find(keyword)
+                if idx != -1 and idx < earliest_idx:
+                    earliest_idx = idx
+                    found_keyword = True
+            
+            if found_keyword:
+                company = name[:earliest_idx].strip()
+                if company:
+                    return company
+            
+            # If no keywords found but name looks like a company (not just a person's name)
+            # This is hard to determine, but maybe just return the name if it's not an email
+            if '@' not in name:
+                return name
         
         # Try to extract from body text
         if body:

@@ -22,10 +22,6 @@ def india_remote_ok(job: Job) -> bool:
         True if job is India-friendly, False otherwise
     """
     
-    # If explicitly marked as remote, likely accessible from India
-    if job.is_remote:
-        return True
-    
     # Check location field for India-friendly indicators
     if job.location:
         location_lower = job.location.lower()

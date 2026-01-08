@@ -148,8 +148,10 @@ class TestRemoteOK:
     def test_fetch_jobs_rate_limit(self, mock_get, mock_sleep):
         """Test rate limit handling."""
         mock_response = Mock()
-        mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError()
+        error = requests.exceptions.HTTPError()
+        error.response = mock_response
         mock_response.status_code = 429
+        mock_response.raise_for_status.side_effect = error
         mock_get.return_value = mock_response
         
         with pytest.raises(remoteok.RemoteOKError, match="Rate limit exceeded"):
@@ -198,8 +200,10 @@ class TestLever:
     def test_fetch_jobs_company_not_found(self, mock_get):
         """Test handling of non-existent company."""
         mock_response = Mock()
-        mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError()
+        error = requests.exceptions.HTTPError()
+        error.response = mock_response
         mock_response.status_code = 404
+        mock_response.raise_for_status.side_effect = error
         mock_get.return_value = mock_response
         
         # Should return empty list, not raise error

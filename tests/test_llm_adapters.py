@@ -1,7 +1,12 @@
 """Tests for LLM adapters."""
 
 import os
-from unittest.mock import Mock, patch
+import sys
+from unittest.mock import Mock, patch, MagicMock
+
+# Mock optional dependencies
+sys.modules["openai"] = MagicMock()
+sys.modules["anthropic"] = MagicMock()
 
 import pytest
 
@@ -54,7 +59,7 @@ class TestOpenAIAdapter:
         assert adapter.api_key == "env-test-key"
         assert adapter.is_available() is True
     
-    @patch('jobscout.llm_adapters.openai.OpenAI')
+    @patch('openai.OpenAI')
     def test_openai_generate_success(self, mock_openai_class):
         """Test successful OpenAI generation."""
         # Mock the OpenAI client
@@ -78,7 +83,7 @@ class TestOpenAIAdapter:
         with pytest.raises(LLMError, match="OpenAI API key not configured"):
             adapter.generate("Test prompt")
     
-    @patch('jobscout.llm_adapters.openai.OpenAI')
+    @patch('openai.OpenAI')
     def test_openai_generate_api_error(self, mock_openai_class):
         """Test OpenAI generation with API error."""
         mock_client = Mock()
@@ -92,11 +97,15 @@ class TestOpenAIAdapter:
     
     def test_openai_import_error(self):
         """Test OpenAI adapter when package not installed."""
-        with patch('jobscout.llm_adapters.openai', side_effect=ImportError):
-            adapter = OpenAIAdapter(api_key="test-key")
-            
-            with pytest.raises(LLMError, match="OpenAI package not installed"):
-                adapter.generate("Test prompt")
+        # We need to unmock openai for this test
+        with patch.dict(sys.modules):
+            sys.modules.pop('openai', None)
+            # Ensure it really raises ImportError
+            with patch('builtins.__import__', side_effect=ImportError):
+                adapter = OpenAIAdapter(api_key="test-key")
+                
+                with pytest.raises(LLMError, match="OpenAI package not installed"):
+                    adapter.generate("Test prompt")
 
 
 class TestClaudeAdapter:
@@ -119,7 +128,7 @@ class TestClaudeAdapter:
         assert adapter.api_key == "env-test-key"
         assert adapter.is_available() is True
     
-    @patch('jobscout.llm_adapters.anthropic.Anthropic')
+    @patch('anthropic.Anthropic')
     def test_claude_generate_success(self, mock_anthropic_class):
         """Test successful Claude generation."""
         # Mock the Anthropic client
@@ -145,17 +154,19 @@ class TestClaudeAdapter:
     
     def test_claude_import_error(self):
         """Test Claude adapter when package not installed."""
-        with patch('jobscout.llm_adapters.anthropic', side_effect=ImportError):
-            adapter = ClaudeAdapter(api_key="test-key")
-            
-            with pytest.raises(LLMError, match="Anthropic package not installed"):
-                adapter.generate("Test prompt")
+        with patch.dict(sys.modules):
+            sys.modules.pop('anthropic', None)
+            with patch('builtins.__import__', side_effect=ImportError):
+                adapter = ClaudeAdapter(api_key="test-key")
+                
+                with pytest.raises(LLMError, match="Anthropic package not installed"):
+                    adapter.generate("Test prompt")
 
 
 class TestOllamaAdapter:
     """Test Ollama adapter."""
     
-    @patch('jobscout.llm_adapters.requests.get')
+    @patch('jobscout.llm.ollama_adapter.requests.get')
     def test_ollama_is_available_success(self, mock_get):
         """Test Ollama availability when service is running."""
         mock_response = Mock()
@@ -165,7 +176,7 @@ class TestOllamaAdapter:
         adapter = OllamaAdapter()
         assert adapter.is_available() is True
     
-    @patch('jobscout.llm_adapters.requests.get')
+    @patch('jobscout.llm.ollama_adapter.requests.get')
     def test_ollama_is_available_failure(self, mock_get):
         """Test Ollama availability when service is not running."""
         mock_get.side_effect = Exception("Connection failed")
@@ -180,8 +191,8 @@ class TestOllamaAdapter:
         assert adapter.base_url == "http://custom:11434"
         assert adapter.model == "custom-model"
     
-    @patch('jobscout.llm_adapters.requests.post')
-    @patch('jobscout.llm_adapters.requests.get')
+    @patch('jobscout.llm.ollama_adapter.requests.post')
+    @patch('jobscout.llm.ollama_adapter.requests.get')
     def test_ollama_generate_success(self, mock_get, mock_post):
         """Test successful Ollama generation."""
         # Mock availability check
@@ -199,7 +210,7 @@ class TestOllamaAdapter:
         assert response == "Generated response"
         mock_post.assert_called_once()
     
-    @patch('jobscout.llm_adapters.requests.get')
+    @patch('jobscout.llm.ollama_adapter.requests.get')
     def test_ollama_generate_not_available(self, mock_get):
         """Test Ollama generation when service not available."""
         mock_get.side_effect = Exception("Connection failed")
@@ -209,8 +220,8 @@ class TestOllamaAdapter:
         with pytest.raises(LLMError, match="Ollama not available"):
             adapter.generate("Test prompt")
     
-    @patch('jobscout.llm_adapters.requests.post')
-    @patch('jobscout.llm_adapters.requests.get')
+    @patch('jobscout.llm.ollama_adapter.requests.post')
+    @patch('jobscout.llm.ollama_adapter.requests.get')
     def test_ollama_generate_api_error(self, mock_get, mock_post):
         """Test Ollama generation with API error."""
         # Mock availability check

@@ -243,7 +243,9 @@ def filter_and_score(state: JobSearchState) -> JobSearchState:
     scored_jobs.sort(key=lambda j: j.score or 0.0, reverse=True)
     top_jobs = scored_jobs[:max_jobs]
     
-    logger.info(f"Top {len(top_jobs)} jobs selected (scores: {top_jobs[0].score:.3f} - {top_jobs[-1].score:.3f})")
+    logger.info(f"Top {len(top_jobs)} jobs selected")
+    if top_jobs:
+        logger.info(f"Score range: {top_jobs[0].score:.3f} - {top_jobs[-1].score:.3f}")
     
     # Save jobs to database
     if engine:
