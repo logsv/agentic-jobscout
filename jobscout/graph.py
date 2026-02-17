@@ -471,6 +471,21 @@ def run_job_search(
         raise JobSearchError(f"Workflow failed: {e}") from e
 
 
+def build_graph():
+    """Build and return a compiled LangGraph for job search workflow.
+    
+    This function creates a graph that accepts state dict with:
+    - query, skills, resume_text, resume_bullets
+    - lever_companies, greenhouse_boards, ashby_boards
+    - jobs, shortlist (usually empty initially)
+    
+    Returns:
+        Compiled LangGraph that can be invoked with state dict
+    """
+    graph = create_job_search_graph()
+    return graph.compile()
+
+
 def get_job_search_summary(result: Dict) -> str:
     """Get a human-readable summary of job search results.
     

@@ -2,6 +2,24 @@
 
 JobScout is an autonomous agent that automates the process of searching for and applying to jobs. It leverages local and cloud-based large language models (LLMs) to score job postings based on your resume, generate tailored cover letters, and track your applications.
 
+## Quick Start
+
+```bash
+# 1. Install Ollama and pull a model
+curl -fsSL https://ollama.ai/install.sh | sh
+ollama serve
+ollama pull llama3.2:latest
+
+# 2. Install JobScout
+git clone <repository-url>
+cd jobscout
+uv sync
+
+# 3. Run the interactive chat CLI
+CONTROLLER_MODEL=llama3.2:latest PARSER_MODEL=llama3.2:latest LETTER_MODEL=llama3.2:latest \
+uv run python -m jobscout.chat_cli --resume /path/to/your/resume.pdf
+```
+
 ## Features
 
 - **Multi-Source Job Scraping:** Fetches job postings from popular platforms like Greenhouse, Lever, Ashby, RemoteOK, and Remotive.
@@ -109,27 +127,33 @@ Ollama provides local LLM inference, offering privacy and no per-request costs. 
 2.  **Pull the required models:**
 
     ```bash
-    # For cover letter generation (instruction-following)
-    ollama pull llama3.1:8b-instruct-q4_K_M
+    # Quick start with llama3.2 (lighter model, good for testing)
+    ollama pull llama3.2:latest
     
-    # For resume parsing (structured output)
+    # Or use higher performance models (if you have sufficient resources)
+    ollama pull llama3.1:8b-instruct
     ollama pull qwen2.5:3b-instruct
     
     # For embeddings (optional, enables local embeddings)
     ollama pull all-minilm
     ```
 
-3.  **Configure your `.env` for Ollama:**
+3.  **Configure your environment for Ollama:**
 
     ```bash
-    LLM_PROVIDER=ollama
-    OLLAMA_BASE_URL=http://localhost:11434
-    LETTER_MODEL=llama3.1:8b-instruct-q4_K_M
-    PARSER_MODEL=qwen2.5:3b-instruct
+    # Quick start configuration (using llama3.2 for all tasks)
+    export CONTROLLER_MODEL=llama3.2:latest
+    export PARSER_MODEL=llama3.2:latest  
+    export LETTER_MODEL=llama3.2:latest
+    
+    # Or use specialized models for better performance
+    export CONTROLLER_MODEL=llama3.1:8b-instruct
+    export PARSER_MODEL=qwen2.5:3b-instruct
+    export LETTER_MODEL=llama3.1:8b-instruct
     
     # Optional: Use Ollama for embeddings too
-    USE_OLLAMA_EMBEDDINGS=true
-    OLLAMA_EMBEDDING_MODEL=all-minilm
+    export USE_OLLAMA_EMBEDDINGS=true
+    export OLLAMA_EMBEDDING_MODEL=all-minilm
     ```
 
 ### Model Selection Tips
@@ -140,9 +164,65 @@ Ollama provides local LLM inference, offering privacy and no per-request costs. 
 
 ## Usage
 
-JobScout provides a powerful CLI for automated job searching with resume parsing and cover letter generation.
+JobScout provides two main interfaces: an interactive chat CLI for conversational job searching and a command-line tool for automated batch processing.
 
-### Quick Start
+### Interactive Chat CLI (Recommended)
+
+The chat CLI provides an intelligent conversational interface where you can interact with JobScout to find jobs, generate cover letters, and manage your applications.
+
+**Basic usage:**
+
+```bash
+# Make sure you have the correct models available in Ollama
+CONTROLLER_MODEL=llama3.2:latest PARSER_MODEL=llama3.2:latest LETTER_MODEL=llama3.2:latest \
+uv run python -m jobscout.chat_cli --resume /path/to/your/resume.pdf
+```
+
+**With initial prompt:**
+
+```bash
+CONTROLLER_MODEL=llama3.2:latest PARSER_MODEL=llama3.2:latest LETTER_MODEL=llama3.2:latest \
+uv run python -m jobscout.chat_cli --resume /path/to/your/resume.pdf --prompt "Find EM roles in APAC, prefer YC companies"
+```
+
+#### Important: Model Configuration
+
+You **must** set the model environment variables to match your available Ollama models. To check what models you have:
+
+```bash
+# Check available models in Ollama
+curl -s http://localhost:11434/api/tags | jq '.models[].name'
+```
+
+Common model configurations:
+
+```bash
+# If you have llama3.2:latest (recommended for testing)
+export CONTROLLER_MODEL=llama3.2:latest
+export PARSER_MODEL=llama3.2:latest  
+export LETTER_MODEL=llama3.2:latest
+
+# If you have llama3.1 models (better performance)
+export CONTROLLER_MODEL=llama3.1:8b-instruct
+export PARSER_MODEL=llama3.1:8b-instruct
+export LETTER_MODEL=llama3.1:8b-instruct
+```
+
+#### Chat CLI Commands
+
+Once in the chat interface, you can use natural language commands:
+
+- `"Find Python engineering jobs in Singapore"`
+- `"List 10 jobs"`
+- `"Show me YC company jobs"`
+- `"Generate cover letter for the first job"`
+- `"Set my location to India"`
+- `"Add FastAPI to my skills"`
+- `"Show current search settings"`
+
+### Batch Processing CLI
+
+For automated job searching and processing:
 
 **Basic job search:**
 
@@ -160,56 +240,43 @@ uv run python -m jobscout.run \
   --generate-letters
 ```
 
-### Advanced Usage Examples
+### Model Switching
 
-**Full search with multiple job sources:**
+Switch models easily without code changes:
 
 ```bash
-uv run python -m jobscout.run \
-  --query "senior python developer" \
-  --lever-companies "techcorp,webcorp" \
-  --greenhouse-boards "datacorp,aicompany" \
-  --resume-path resume.pdf \
-  --generate-letters \
-  --force-parse
+# Use high-performance models (if available)
+LETTER_MODEL=llama3.1:70b-instruct PARSER_MODEL=qwen2.5:14b-instruct \
+uv run python -m jobscout.chat_cli --resume resume.pdf
+
+# Use lightweight models  
+LETTER_MODEL=llama3.2:3b-instruct PARSER_MODEL=llama3.2:3b-instruct \
+uv run python -m jobscout.chat_cli --resume resume.pdf
 ```
 
-**Resume-only parsing and caching:**
+### Resume Format Support
+
+JobScout supports multiple resume formats:
+
+- **PDF files**: `.pdf` (recommended)
+- **Text files**: `.txt` (for testing)
+- **Image files**: `.png`, `.jpg` (with OCR)
+
+### Troubleshooting
+
+**Error: "404 Client Error: Not Found for url: http://localhost:11434/api/generate"**
+
+This means the specified model is not available in Ollama. Check available models and update your environment variables:
 
 ```bash
-# Parse and cache resume for future use
-uv run python -m jobscout.run --resume-path resume.pdf --force-parse
+# Check what models you have
+ollama list
 
-# Use cached resume data (much faster)
-uv run python -m jobscout.run --query "python" --resume-path resume.pdf
-```
+# Pull a model if needed
+ollama pull llama3.2:latest
 
-**Switch models on the fly:**
-
-```bash
-# Use high-performance models
-LETTER_MODEL=llama3.1:70b-instruct-q4_K_M PARSER_MODEL=qwen2.5:14b-instruct \
-uv run python -m jobscout.run --query "python" --resume-path resume.pdf --generate-letters
-
-# Use lightweight models
-LETTER_MODEL=llama3.2:3b-instruct-q4_K_M PARSER_MODEL=qwen2.5:1.5b-instruct \
-uv run python -m jobscout.run --query "python" --resume-path resume.pdf --generate-letters
-```
-
-### Key CLI Options
-
-- `--resume-path`: Path to your resume (PDF, image, or text file)
-- `--force-parse`: Force re-parsing of resume (bypass cache)
-- `--generate-letters`: Generate cover letters for top job matches
-- `--query`: Job search keywords
-- `--skills`: Comma-separated list of your skills
-- `--lever-companies`: Specific Lever companies to search
-- `--greenhouse-boards`: Specific Greenhouse job boards to search
-
-For a full list of options, run:
-
-```bash
-uv run python -m jobscout.run --help
+# Use the correct model name
+PARSER_MODEL=llama3.2:latest uv run python -m jobscout.chat_cli --resume resume.pdf
 ```
 
 ## Key Features in Detail
